@@ -1,6 +1,6 @@
 import argparse, os, threading
 from http.server import ThreadingHTTPServer
-import server, upgrade, firebase_bridge
+import server, upgrade, firebase_bridge, swarm
 class BoundedServer(ThreadingHTTPServer):
     daemon_threads=True
     slots=threading.BoundedSemaphore(24)
@@ -18,8 +18,8 @@ if __name__=='__main__':
     if os.environ.get('RELIEFSWARM_STORE')=='firestore':
         from check_firestore import main as firestore_preflight
         firestore_preflight()
-    firebase_bridge.init()
+    swarm.init()
     print("Storage mode: "+os.environ.get('RELIEFSWARM_STORE','sqlite'),flush=True)
     print('ReliefSwarm training pilot — not a real emergency dispatch service.',flush=True)
     if not upgrade.PROD: print(f'http://127.0.0.1:{args.port}\nOperator password: {server.PASSWORD}',flush=True)
-    BoundedServer(('0.0.0.0' if upgrade.PROD else '127.0.0.1',args.port),firebase_bridge.Handler).serve_forever()
+    BoundedServer(('0.0.0.0' if upgrade.PROD else '127.0.0.1',args.port),swarm.Handler).serve_forever()
