@@ -1,6 +1,6 @@
 import argparse, os, threading
 from http.server import ThreadingHTTPServer
-import server, upgrade
+import server, upgrade, firebase_bridge
 class BoundedServer(ThreadingHTTPServer):
     daemon_threads=True
     slots=threading.BoundedSemaphore(24)
@@ -15,6 +15,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=int(os.environ.get('PORT','8000')));args=p.parse_args()
     if upgrade.PROD:
         if not os.environ.get('RELIEFSWARM_PASSWORD') or len(server.PASSWORD)<16 or not upgrade.ORIGIN.startswith('https://') or not os.environ.get('RELIEFSWARM_DB'): raise SystemExit('Hosted mode requires a strong RELIEFSWARM_PASSWORD, HTTPS PUBLIC_ORIGIN and persistent RELIEFSWARM_DB path.')
-    upgrade.init(); print('ReliefSwarm training pilot — not a real emergency dispatch service.',flush=True)
+    firebase_bridge.init(); print('ReliefSwarm training pilot — not a real emergency dispatch service.',flush=True)
     if not upgrade.PROD: print(f'http://127.0.0.1:{args.port}\nOperator password: {server.PASSWORD}',flush=True)
-    BoundedServer(('0.0.0.0' if upgrade.PROD else '127.0.0.1',args.port),upgrade.Handler).serve_forever()
+    BoundedServer(('0.0.0.0' if upgrade.PROD else '127.0.0.1',args.port),firebase_bridge.Handler).serve_forever()
