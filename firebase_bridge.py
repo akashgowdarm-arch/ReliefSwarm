@@ -45,6 +45,16 @@ class Handler(upgrade.Handler):
         return super().send_header(k,v)
     def handle_request(self,method):
         p=urlsplit(self.path).path
+        if method=='GET' and p=='/api/health':
+            mode=os.environ.get('RELIEFSWARM_STORE','sqlite')
+            try:
+                if mode=='firestore':
+                    with core.connect() as c:
+                        core.read(c)
+                self.response(200,{'status':'ok','mode':'training','storage':mode})
+            except Exception:
+                self.response(503,{'status':'unavailable','mode':'training','storage':mode})
+            return
         if method=='GET' and p in ('/auth','/firebase-auth.js'):
             f='auth.html' if p=='/auth' else 'firebase-auth.js'
             self.response(200,(core.BASE/'static'/f).read_bytes(),'text/html; charset=utf-8' if p=='/auth' else 'text/javascript; charset=utf-8')

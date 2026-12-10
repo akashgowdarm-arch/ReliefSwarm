@@ -15,6 +15,11 @@ if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=int(os.environ.get('PORT','8000')));args=p.parse_args()
     if upgrade.PROD:
         if not os.environ.get('RELIEFSWARM_PASSWORD') or len(server.PASSWORD)<16 or not upgrade.ORIGIN.startswith('https://') or not os.environ.get('RELIEFSWARM_DB'): raise SystemExit('Hosted mode requires a strong RELIEFSWARM_PASSWORD, HTTPS PUBLIC_ORIGIN and persistent RELIEFSWARM_DB path.')
-    firebase_bridge.init(); print('ReliefSwarm training pilot — not a real emergency dispatch service.',flush=True)
+    if os.environ.get('RELIEFSWARM_STORE')=='firestore':
+        from check_firestore import main as firestore_preflight
+        firestore_preflight()
+    firebase_bridge.init()
+    print("Storage mode: "+os.environ.get('RELIEFSWARM_STORE','sqlite'),flush=True)
+    print('ReliefSwarm training pilot — not a real emergency dispatch service.',flush=True)
     if not upgrade.PROD: print(f'http://127.0.0.1:{args.port}\nOperator password: {server.PASSWORD}',flush=True)
     BoundedServer(('0.0.0.0' if upgrade.PROD else '127.0.0.1',args.port),firebase_bridge.Handler).serve_forever()

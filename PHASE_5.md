@@ -12,3 +12,6 @@ This branch adds a bounded compatibility bridge. Firestore is authoritative in o
 - Set RELIEFSWARM_STORE=firestore and RELIEFSWARM_ALLOW_BOOTSTRAP=1 for the first controlled start only, after deciding on old demo data. Existing SQLite data is imported only if physically present on the new instance; otherwise the existing seed initialization creates fresh training data. Then disable bootstrap. Keep a single instance.
 - Test account creation, private request tracking, inventory allocation, revocation, restart recovery, and provider outages. Never promise zero data loss without a verified backup.
 - Firebase Auth identities are separate and are unaffected by a reset of SQLite. Links and app request records are not.
+
+## Approved fresh training start
+Use a new, unused local path, e.g. RELIEFSWARM_DB=/tmp/reliefswarm-firestore-bootstrap.sqlite3, so obsolete local demo data is not imported. Startup now runs the isolated Firestore read/write/delete probe in cloud mode. /api/health reports storage and checks the initialized cloud workspace; it returns 503 if unavailable. Disable bootstrap after verifying persistence. Do not delete a cloud state document to reset the demo.
