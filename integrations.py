@@ -108,13 +108,49 @@ def ai_review(context):
         return {'status':'generated','model':model,'advice':text[:10000],'generated_at':utc()}
     except Exception: raise RuntimeError('AI provider did not return usable advice. No recommendation generated.') from None
 
+def routing_configured():
+    return bool(os.environ.get('ORS_API_KEY') or os.environ.get('OSRM_BASE_URL'))
+
+def _route_option(distance,duration,geometry=None):
+    if not _number(distance) or not _number(duration) or min(distance,duration)<0:
+        raise ValueError('Invalid route metrics')
+    result={'distance_km':round(distance/1000,1),'duration_minutes':round(duration/60,1)}
+    if geometry is not None:
+        if not isinstance(geometry,list) or not 2<=len(geometry)<=20000:
+            raise ValueError('Invalid route geometry')
+        if any(not isinstance(p,list) or len(p)!=2 or not all(_number(v) for v in p) or not (-180<=p[0]<=180 and -90<=p[1]<=90) for p in geometry):
+            raise ValueError('Invalid route coordinates')
+        result['coordinates']=geometry
+    return result
+
 def route_candidate(hub,zone):
-    # Optional self-hosted or explicitly authorized OSRM-compatible endpoint.
+    key=os.environ.get('ORS_API_KEY','').strip()
     base=os.environ.get('OSRM_BASE_URL','').rstrip('/')
-    if not base: raise RuntimeError('Routing provider not configured. Set OSRM_BASE_URL.')
-    a,b=HUBS[hub],ZONES[zone]; coords=f'{a[1]},{a[0]};{b[1]},{b[0]}'
+    if not key and not base: raise RuntimeError('Routing provider not configured. Set ORS_API_KEY.')
+    a,b=HUBS[hub],ZONES[zone]
+    if a==b: raise RuntimeError('Hub and zone share the same pilot coordinate. Choose a different destination.')
     try:
-        raw=fetch(base+'/route/v1/driving/'+coords+'?overview=false&alternatives=true&steps=false'); routes=raw['routes']
-        if raw['code']!='Ok' or not routes: raise ValueError('No route')
-        return {'status':'candidate','source':'OSRM','options':[{'distance_km':round(r['distance']/1000,1),'duration_minutes':round(r['duration']/60,1)} for r in routes[:3]],'warning':'Road network estimates only; closures, flood depth and route safety are not verified.'}
-    except Exception: raise RuntimeError('Routing provider unavailable or no route found.') from None
+        if key:
+            raw=fetch('https://api.openrouteservice.org/v2/directions/driving-car/geojson',
+                {'coordinates':[[a[1],a[0]],[b[1],b[0]]],'instructions':False,
+                 'alternative_routes':{'target_count':2,'share_factor':0.6,'weight_factor':1.4}},
+                {'Authorization':key},timeout=18)
+            if raw.get('type')!='FeatureCollection': raise ValueError('Invalid route response')
+            options=[]
+            for f in raw['features'][:3]:
+                s=f['properties']['summary'];g=f['geometry']
+                if g['type']!='LineString': raise ValueError('Invalid route geometry')
+                options.append(_route_option(s['distance'],s['duration'],g['coordinates']))
+            source='openrouteservice'
+        else:
+            coords=f'{a[1]},{a[0]};{b[1]},{b[0]}'
+            raw=fetch(base+'/route/v1/driving/'+coords+'?overview=full&geometries=geojson&alternatives=true&steps=false')
+            if raw['code']!='Ok': raise ValueError('No route')
+            options=[_route_option(r['distance'],r['duration'],r.get('geometry',{}).get('coordinates')) for r in raw['routes'][:3]]
+            source='OSRM'
+        if not options: raise ValueError('No route')
+        return {'status':'candidate','source':source,'options':options,'fetched_at':utc(),
+                'hub':hub,'zone':zone,'warning':'Road-network estimates for a car, not live traffic or verified disaster-safe routes. Human review required.'}
+    except Exception as e:
+        _diagnostic('Routing',e)
+        raise RuntimeError('Routing provider unavailable or no route found. Check configuration and quota.') from None

@@ -65,8 +65,8 @@ class Handler(core.Handler):
         p=urlsplit(self.path).path
         try:
             if PROD and not ORIGIN: raise core.Problem('Deployment origin missing.',503)
-            if method=='GET' and p in ('/partners','/intelligence','/workspace.js','/workspace.css'):
-                f={'/partners':'partners.html','/intelligence':'intelligence.html','/workspace.js':'workspace.js','/workspace.css':'workspace.css'}[p]
+            if method=='GET' and p in ('/partners','/intelligence','/workspace.js','/workspace.css','/map','/route-map.js'):
+                f={'/partners':'partners.html','/intelligence':'intelligence.html','/workspace.js':'workspace.js','/workspace.css':'workspace.css','/map':'route-map.html','/route-map.js':'route-map.js'}[p]
                 self.response(200,(core.BASE/'static'/f).read_bytes(),{'js':'text/javascript','css':'text/css','html':'text/html'}[f.split('.')[-1]]+'; charset=utf-8');return
             if method=='POST':
                 origin=self.headers.get('Origin'); expected=ORIGIN if PROD else 'http://'+self.headers.get('Host','')
@@ -116,7 +116,7 @@ class Handler(core.Handler):
                 if p=='/api/live/gps' and method=='GET':
                     s,_=core.read(c);c.execute('DELETE FROM gps WHERE updated<?',(time.time()-86400,));c.commit();self.response(200,{'locations':gps_public(c,s),'reports':[dict(r) for r in c.execute('SELECT * FROM delivery_reports ORDER BY at DESC LIMIT 50')]});return
                 if p=='/api/live/weather' and method=='GET': self.response(200,live.weather());return
-                if p=='/api/live/config' and method=='GET':self.response(200,{'ai_configured':live.ai_configured(),'routing_configured':bool(os.environ.get('OSRM_BASE_URL'))});return
+                if p=='/api/live/config' and method=='GET':self.response(200,{'ai_configured':live.ai_configured(),'routing_configured':live.routing_configured()});return
                 if p=='/api/live/ai' and method=='POST':
                     rate(c,'ai',5,3600);s,v=core.read(c);ctx={'weather':live.weather(),'inventory':s['stock'],'fleet':[{k:x[k] for k in ('id','cap','status')} for x in s['vehicles']],'demand':[{k:o[k] for k in ('zone','supply','qty','priority','status')} for o in s['orders'][:50]],'data_mode':'training inventory and demand; route safety unknown'};r=live.ai_review(ctx);self.response(200,dict(r,workspace_version=v));return
                 if p=='/api/live/route' and method=='POST':

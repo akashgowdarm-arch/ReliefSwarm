@@ -42,6 +42,10 @@ class Handler(upgrade.Handler):
     def send_header(self,k,v):
         if k.lower()=='content-security-policy' and urlsplit(self.path).path=='/auth':
             v="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://www.gstatic.com https://reliefswarm-5548f.firebaseapp.com; frame-src https://reliefswarm-5548f.firebaseapp.com https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        if urlsplit(self.path).path=='/map':
+            if k.lower()=='content-security-policy':
+                v="default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://tile.openstreetmap.org https://unpkg.com; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            if k.lower()=='referrer-policy': v='strict-origin-when-cross-origin'
         return super().send_header(k,v)
     def handle_request(self,method):
         p=urlsplit(self.path).path

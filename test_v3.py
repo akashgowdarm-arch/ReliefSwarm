@@ -6,7 +6,7 @@ class V3(unittest.TestCase):
  def test_roles_gps_and_security(self):
   with tempfile.TemporaryDirectory() as td:
    with socket.socket() as sock: sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
-   base=f'http://127.0.0.1:{port}'; env=dict(os.environ,RELIEFSWARM_DB=td+'/db.sqlite',RELIEFSWARM_PASSWORD='TestPassword123456',GEMINI_API_KEY='',OSRM_BASE_URL='')
+   base=f'http://127.0.0.1:{port}'; env=dict(os.environ,RELIEFSWARM_DB=td+'/db.sqlite',RELIEFSWARM_PASSWORD='TestPassword123456',GEMINI_API_KEY='',OSRM_BASE_URL='',ORS_API_KEY='')
    p=subprocess.Popen([sys.executable,'run.py','--port',str(port)],cwd=Path(__file__).parent,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
    def client(): return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
    op,ngo,driver,other=client(),client(),client(),client()
@@ -33,7 +33,7 @@ class V3(unittest.TestCase):
     call(driver,'/api/partner/report',{'mission':mid});self.assertTrue(call(driver,'/api/partner/me')['reported']);self.assertEqual(call(op,'/api/track',{'code':o['code']})['status'],'En route');action('deliver');call(driver,'/api/partner/gps',gps,409)
     call(op,'/api/accounts/revoke',{'username':'driver-one'});call(driver,'/api/partner/me',expected=401)
     call(op,'/api/accounts/reset',{'username':'driver-one','password':'NewPassword1234'});call(driver,'/api/partner/login',dict(username='driver-one',password='NewPassword1234'))
-    call(op,'/api/live/ai',{},503);call(op,'/api/live/route',dict(hub='North relief hub',zone='Hebbal'),503);call(op,'/api/accounts',{},403,{'Origin':'https://evil.example'})
+    call(op,'/api/live/ai',{},503);call(op,'/api/live/route',dict(hub='North relief hub',zone='Whitefield'),503);call(op,'/api/accounts',{},403,{'Origin':'https://evil.example'})
    finally:p.terminate();p.wait()
  def test_provider_adapters(self):
   rows=[{'current':dict(temperature_2m=22,precipitation=7,weather_code=95,wind_speed_10m=12,time=integrations.utc())} for _ in integrations.ZONES]
@@ -42,5 +42,5 @@ class V3(unittest.TestCase):
    integrations._fetched=0
    with patch.object(integrations,'fetch',side_effect=OSError):self.assertEqual(integrations.weather()['status'],'stale')
   with patch.dict(os.environ,{'GEMINI_API_KEY':'mock-key'}),patch.object(integrations,'fetch',return_value={'candidates':[{'content':{'parts':[{'text':'Review weather uncertainty.'}]}}]}):self.assertEqual(integrations.ai_review({})['status'],'generated')
-  with patch.dict(os.environ,{'OSRM_BASE_URL':'https://mock.example'}),patch.object(integrations,'fetch',return_value={'code':'Ok','routes':[{'distance':1200,'duration':300}]}):self.assertEqual(integrations.route_candidate('North relief hub','Hebbal')['options'][0]['distance_km'],1.2)
+  with patch.dict(os.environ,{'OSRM_BASE_URL':'https://mock.example'}),patch.object(integrations,'fetch',return_value={'code':'Ok','routes':[{'distance':1200,'duration':300}]}):self.assertEqual(integrations.route_candidate('North relief hub','Whitefield')['options'][0]['distance_km'],1.2)
 if __name__=='__main__':unittest.main(verbosity=2)
