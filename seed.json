@@ -1,0 +1,137 @@
+{
+  "scenario": "baseline",
+  "blocked": false,
+  "stock": [
+    {
+      "name": "Drinking water",
+      "unit": "litres",
+      "qty": 2400,
+      "cap": 3000,
+      "hub": "North relief hub"
+    },
+    {
+      "name": "Food kits",
+      "unit": "kits",
+      "qty": 680,
+      "cap": 1000,
+      "hub": "Central relief hub"
+    },
+    {
+      "name": "Medical kits",
+      "unit": "kits",
+      "qty": 120,
+      "cap": 200,
+      "hub": "Central relief hub"
+    },
+    {
+      "name": "Blankets",
+      "unit": "units",
+      "qty": 420,
+      "cap": 600,
+      "hub": "South relief hub"
+    },
+    {
+      "name": "Hygiene kits",
+      "unit": "kits",
+      "qty": 310,
+      "cap": 500,
+      "hub": "North relief hub"
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "V-01",
+      "name": "Rescue Van 01",
+      "cap": 200,
+      "status": "En route",
+      "mission": "RS-101",
+      "location": "Hebbal"
+    },
+    {
+      "id": "V-02",
+      "name": "Relief Truck 02",
+      "cap": 1000,
+      "status": "Available",
+      "mission": "",
+      "location": "North hub"
+    },
+    {
+      "id": "V-03",
+      "name": "Medical Van 03",
+      "cap": 150,
+      "status": "Available",
+      "mission": "",
+      "location": "Central hub"
+    },
+    {
+      "id": "V-04",
+      "name": "Relief Truck 04",
+      "cap": 700,
+      "status": "Available",
+      "mission": "",
+      "location": "South hub"
+    }
+  ],
+  "orders": [
+    {
+      "id": "RS-101",
+      "zone": "Hebbal",
+      "supply": "Drinking water",
+      "qty": 200,
+      "priority": "Critical",
+      "status": "En route",
+      "vehicle": "V-01",
+      "route": "Primary corridor"
+    },
+    {
+      "id": "RS-102",
+      "zone": "Whitefield",
+      "supply": "Medical kits",
+      "qty": 40,
+      "priority": "Critical",
+      "status": "Pending",
+      "vehicle": "",
+      "route": ""
+    },
+    {
+      "id": "RS-103",
+      "zone": "Silk Board",
+      "supply": "Food kits",
+      "qty": 120,
+      "priority": "High",
+      "status": "Pending",
+      "vehicle": "",
+      "route": ""
+    },
+    {
+      "id": "RS-104",
+      "zone": "JP Nagar",
+      "supply": "Blankets",
+      "qty": 80,
+      "priority": "Normal",
+      "status": "Delivered",
+      "vehicle": "",
+      "route": ""
+    }
+  ],
+  "log": [
+    {
+      "agent": "Fleet coordinator",
+      "msg": "Rescue Van 01 is en route to Hebbal.",
+      "time": "11:04",
+      "type": ""
+    },
+    {
+      "agent": "Supply discovery",
+      "msg": "Three supply hubs synchronised.",
+      "time": "11:02",
+      "type": ""
+    },
+    {
+      "agent": "Weather intelligence",
+      "msg": "Heavy rain risk flagged in the east sector.",
+      "time": "11:00",
+      "type": "warning"
+    }
+  ]
+}
