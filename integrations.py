@@ -1,5 +1,5 @@
 """External adapters. No fabricated live readings; callers must handle provider failure."""
-import json, os, re, time, threading, urllib.request, urllib.parse
+import json, os, re, time, threading, urllib.request, urllib.parse, math, concurrent.futures
 from datetime import datetime, timezone
 ZONES={'Hebbal':(13.035,77.597),'Whitefield':(12.9698,77.7500),'Silk Board':(12.9177,77.6233),'JP Nagar':(12.9063,77.5857)}
 HUBS={'North relief hub':(13.035,77.597),'Central relief hub':(12.976,77.603),'South relief hub':(12.9063,77.5857)}
@@ -14,26 +14,82 @@ def fetch(url, payload=None, headers=None, timeout=12):
         return json.loads(raw)
 _lock=threading.Lock(); _weather=None; _fetched=0; _failed=0
 
+def _number(v):
+    return type(v) in (int,float) and math.isfinite(v)
+
+def _check_values(temp,precip,wind):
+    if not all(_number(v) for v in (temp,precip,wind)) or not -100<=temp<=65 or precip<0 or wind<0:
+        raise ValueError('Invalid weather values')
+
+def _row(name,temp,precip,wind,stamp,source,condition,review):
+    _check_values(temp,precip,wind)
+    if not isinstance(stamp,str) or not stamp:
+        raise ValueError('Missing provider timestamp')
+    parsed=datetime.fromisoformat(stamp.replace('Z','+00:00'))
+    if parsed.tzinfo is None: parsed=parsed.replace(tzinfo=timezone.utc)
+    age=(datetime.now(timezone.utc)-parsed).total_seconds()
+    if age>7200 or age< -1800:
+        raise ValueError('Weather timestamp out of range')
+    return dict(zone=name,temperature_2m=temp,precipitation=precip,wind_speed_10m=wind,model_time=parsed.strftime('%Y-%m-%dT%H:%M'),source=source,condition=condition,advisory='Review' if review else 'Monitor')
+
+def _open_meteo():
+    query=urllib.parse.urlencode({'latitude':','.join(str(v[0]) for v in ZONES.values()),'longitude':','.join(str(v[1]) for v in ZONES.values()),'current':'temperature_2m,precipitation,weather_code,wind_speed_10m','timezone':'UTC','wind_speed_unit':'kmh','precipitation_unit':'mm'})
+    raw=fetch('https://api.open-meteo.com/v1/forecast?'+query,timeout=8)
+    if not isinstance(raw,list) or len(raw)!=len(ZONES): raise ValueError('Unexpected weather response')
+    rows=[]
+    for name,item in zip(ZONES,raw):
+        c=item['current']; temp,precip,wind=(c[k] for k in ('temperature_2m','precipitation','wind_speed_10m'))
+        code=c['weather_code']
+        if not _number(code): raise ValueError('Invalid weather code')
+        _check_values(temp,precip,wind)
+        rows.append(dict(_row(name,temp,precip,wind,c['time'],'Open-Meteo model estimates','WMO '+str(code),code>=95 or precip>=5 or wind>=40),weather_code=code))
+    return rows
+
+def _weatherapi_zone(name,coords,key):
+    query=urllib.parse.urlencode({'key':key,'q':','.join(str(v) for v in coords),'aqi':'no'})
+    raw=fetch('https://api.weatherapi.com/v1/current.json?'+query,timeout=8)
+    c=raw['current'];temp,precip,wind=(c[k] for k in ('temp_c','precip_mm','wind_kph'))
+    _check_values(temp,precip,wind)
+    stamp=datetime.fromtimestamp(c['last_updated_epoch'],timezone.utc).isoformat()
+    condition=c['condition']['text']
+    if not isinstance(condition,str): raise ValueError('Invalid condition')
+    review=wind>=40 or precip>=5 or any(x in condition.lower() for x in ('thunder','storm','heavy rain'))
+    return _row(name,temp,precip,wind,stamp,'WeatherAPI.com current conditions',condition[:100],review)
+
+def _diagnostic(provider,exc):
+    # Never print URLs, exception messages, response bodies or API keys.
+    code=getattr(exc,'code',None)
+    print('Weather provider '+provider+' failed: '+type(exc).__name__+(' HTTP '+str(code) if type(code) is int else ''),flush=True)
+
 def weather():
     global _weather,_fetched,_failed
     with _lock:
         t=time.time()
         if _weather and t-_fetched<300: return dict(_weather,status='live',age_seconds=int(t-_fetched))
         if t-_failed<60: return dict(_weather,status='stale',age_seconds=int(t-_fetched)) if _weather else {'status':'unavailable','zones':[],'message':'Weather provider unavailable; retry shortly.'}
+        source='Open-Meteo model estimates'
         try:
-            query=urllib.parse.urlencode({'latitude':','.join(str(v[0]) for v in ZONES.values()),'longitude':','.join(str(v[1]) for v in ZONES.values()),'current':'temperature_2m,precipitation,weather_code,wind_speed_10m','timezone':'UTC'})
-            raw=fetch('https://api.open-meteo.com/v1/forecast?'+query)
-            if not isinstance(raw,list) or len(raw)!=len(ZONES): raise ValueError('Unexpected weather response')
+            rows=_open_meteo()
+        except Exception as exc:
+            _diagnostic('Open-Meteo',exc)
+            key=os.environ.get('WEATHERAPI_KEY')
             rows=[]
-            for name,item in zip(ZONES,raw):
-                c=item['current']; vals={k:c[k] for k in ('temperature_2m','precipitation','weather_code','wind_speed_10m')}
-                if any(type(v) not in (int,float) for v in vals.values()): raise ValueError('Missing weather value')
-                # Heuristic advisory only; not an official alert or road closure feed.
-                flag='Review' if vals['weather_code']>=95 or vals['precipitation']>=5 or vals['wind_speed_10m']>=40 else 'Monitor'
-                rows.append(dict(zone=name,**vals,model_time=c['time'],advisory=flag))
-            _weather={'source':'Open-Meteo model estimates','fetched_at':utc(),'zones':rows}; _fetched=time.time(); return dict(_weather,status='live',age_seconds=0)
-        except Exception:
-            _failed=time.time(); return dict(_weather,status='stale',age_seconds=int(time.time()-_fetched)) if _weather else {'status':'unavailable','zones':[],'message':'No live readings available. Do not infer clear conditions.'}
+            if key:
+                source='WeatherAPI.com current conditions'
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                    jobs=[pool.submit(_weatherapi_zone,name,coords,key) for name,coords in ZONES.items()]
+                    for job in jobs:
+                        try: rows.append(job.result())
+                        except Exception as err: _diagnostic('WeatherAPI.com',err)
+        if rows:
+            now=time.time()
+            if len(rows)==len(ZONES):
+                _weather={'source':source,'fetched_at':utc(),'zones':rows};_fetched=now
+                return dict(_weather,status='live',age_seconds=0)
+            _failed=now
+            return {'source':source,'status':'partial','fetched_at':utc(),'zones':rows,'message':'Some zones unavailable. Missing zones: '+', '.join(n for n in ZONES if n not in {r['zone'] for r in rows})}
+        _failed=time.time()
+        return dict(_weather,status='stale',age_seconds=int(time.time()-_fetched)) if _weather else {'status':'unavailable','zones':[],'message':'No live readings available. Do not infer clear conditions.'}
 
 def ai_configured(): return bool(os.environ.get('GEMINI_API_KEY'))
 def ai_review(context):

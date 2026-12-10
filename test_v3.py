@@ -36,7 +36,7 @@ class V3(unittest.TestCase):
     call(op,'/api/live/ai',{},503);call(op,'/api/live/route',dict(hub='North relief hub',zone='Hebbal'),503);call(op,'/api/accounts',{},403,{'Origin':'https://evil.example'})
    finally:p.terminate();p.wait()
  def test_provider_adapters(self):
-  rows=[{'current':dict(temperature_2m=22,precipitation=7,weather_code=95,wind_speed_10m=12,time='2026-12-10T06:00')} for _ in integrations.ZONES]
+  rows=[{'current':dict(temperature_2m=22,precipitation=7,weather_code=95,wind_speed_10m=12,time=integrations.utc())} for _ in integrations.ZONES]
   with patch.object(integrations,'fetch',return_value=rows),patch.object(integrations,'_weather',None),patch.object(integrations,'_fetched',0),patch.object(integrations,'_failed',0):
    r=integrations.weather();self.assertEqual(r['status'],'live');self.assertEqual(r['zones'][0]['advisory'],'Review')
    integrations._fetched=0
