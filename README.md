@@ -87,3 +87,16 @@ Provider attribution: OpenStreetMap contributors, Leaflet, openrouteservice/HeiG
 The deterministic planner now prioritizes Critical → High → Normal, using FIFO within each priority and best-fit vehicle selection. Existing proposals consume planning capacity (not physical stock), preventing duplicate vehicle proposals and cumulative stock overcommit. Cancelled proposals release planning holds; actual allocation remains transactional and requires operator approval. External weather, AI and routing requests run after the cloud database context is closed, so provider latency does not hold the serialized SQL bridge lock. Repeated driver arrival reports are idempotent. The community portal script is external and the default CSP disallows inline scripts. Operator navigation now directly exposes the live map and seven-model workflow. These changes are covered by the main-branch regression workflow and added invariant tests; no production certification is implied.
 
 Run the complete test suite using `python -m unittest discover -v`. All development commits are retained in `main`; the hackathon requires a single branch.
+
+## Distinctive feature: Resilience Lab
+
+[Try the public experiment](https://reliefswarm-akash.onrender.com/lab) without an operator password. A user can choose a fictional corridor closure, vehicle outage, stock shortage or combined disruption and add a custom relief request. The server runs the same priority/best-fit planner twice on isolated seed copies, then compares planned and waiting requests, critical coverage, supply holds and per-request explanations. It makes no external API calls or live database changes. This is an explainable what-if training feature, not a Gemini call or disaster-safe route prediction. The actual seven-stage Gemini review and authenticated operational workflow remain separate.
+
+### Evaluation alignment and assumptions
+
+- Smart dynamic assistant: seven sequential Gemini specialists plus deterministic counterfactual planning.
+- Logical decisions from user context: scenario, zone, supply, priority and quantity change the computed proposals; reasons and constraints are visible.
+- Practical usability: public sandbox, private role-based workspace, request tracking and source-labelled weather/routing.
+- Maintainability: isolated planner and experiment modules, input validation, discoverable regression suite and documented training assumptions.
+- Efficiency: bounded seed, no provider calls for experiments, no Firestore reads/writes, same planning engine reused.
+- Accessibility: labelled controls, keyboard focus, status announcements, semantic tables and responsive layout; independent accessibility audit remains pending.

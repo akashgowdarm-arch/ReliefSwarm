@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resilience Lab | ReliefSwarm</title>
+<link rel="stylesheet" href="/workspace.css">
+<style>
+.lab-hero{display:grid;grid-template-columns:1.5fr 1fr;gap:24px;align-items:center;margin:24px 0}
+.lab-hero h1{max-width:720px}.lab-hero .card{background:#14332f}
+.lab-grid{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,2fr);gap:18px;align-items:start}
+.lab-grid .card{margin:0}.lab-controls button{width:100%}.lab-controls select{min-height:44px}
+.lab-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.lab-metric{background:#0a171e;border:1px solid var(--line);border-radius:12px;padding:12px}
+.lab-metric b{display:block;font-size:clamp(20px,3vw,34px);line-height:1.25;margin:5px 0}
+.lab-metric small{color:var(--muted)}.positive{color:var(--mint)}.negative{color:#ffbb92}
+.lab-row{border:1px solid var(--line);padding:14px;border-radius:10px;margin:8px 0}
+.lab-row h3{margin:0;font-size:15px}.lab-row p{margin:5px 0;font-size:13px}
+.lab-row .tag{margin:5px 0}.lab-stock{width:100%;border-collapse:collapse;font-size:13px}
+.lab-stock th,.lab-stock td{padding:9px 5px;text-align:left;border-bottom:1px solid var(--line)}
+.table-scroll{overflow-x:auto}.lab-flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lab-flow span{padding:5px 8px;border:1px solid #477068;border-radius:6px;font-size:12px}
+.skip-lab{position:absolute;left:12px;top:-100px;background:#fff;color:#111;padding:10px;z-index:10}
+.skip-lab:focus{top:12px}.lab-assumptions{padding-left:20px;color:var(--muted)}
+@media(max-width:800px){.lab-hero,.lab-grid{grid-template-columns:1fr}}
+@media(max-width:450px){.lab-metrics{grid-template-columns:1fr}.lab-stock{font-size:12px}}
+</style><script src="/lab.js" defer></script>
+</head>
+<body><a href="#experiment" class="skip-lab">Skip to experiment</a>
+<header><a class="brand" href="/">ReliefSwarm<span>.</span></a><nav aria-label="Main navigation"><a href="/">Community</a><a href="/operator">Command center</a><a href="/swarm">AI review</a></nav></header>
+<main id="experiment">
+<div class="lab-hero"><div><div class="eyebrow">ReliefSwarm / Resilience Lab</div><h1>Test the disruption before it happens.</h1><p>Explore how priority-based resource coordination responds to shortages, unavailable vehicles and simulated road closures. Compare two plans, not just two dashboards.</p></div><aside class="card"><div class="eyebrow">Isolated experiment</div><h2>Decision trace, not a black box.</h2><div class="lab-flow"><span>Demand</span> → <span>Stock</span> → <span>Fleet</span> → <span>Corridor</span> → <span>Review</span></div><p>Uses the same deterministic allocation engine as the operator workspace, without consuming AI quota.</p></aside></div>
+<div class="notice">Fictional training data only. No login, real GPS, live records, stock reservation or dispatch. Routes are simulated labels, never safety approvals.</div>
+<div class="lab-grid">
+<section class="card lab-controls"><h2>Configure experiment</h2><form id="lab-form">
+<label for="scenario">Disruption</label><select id="scenario"><option value="baseline">Baseline (no disruption)</option><option value="flood">Whitefield corridor closure</option><option value="fleet">Medical van unavailable</option><option value="shortage">Medical kit shortage</option><option value="compound" selected>Combined disruption</option></select>
+<h3>Additional relief request</h3><label for="zone">Affected zone</label><select id="zone"><option>Hebbal</option><option selected>Whitefield</option><option>Silk Board</option><option>JP Nagar</option></select>
+<label for="supply">Supply type</label><select id="supply"><option>Drinking water</option><option>Food kits</option><option selected>Medical kits</option><option>Blankets</option><option>Hygiene kits</option></select>
+<label for="quantity">Quantity (demo units)</label><input type="number" min="1" max="1000" step="1" value="60" id="quantity" required>
+<label for="priority">Request priority</label><select id="priority"><option selected>Critical</option><option>High</option><option>Normal</option></select>
+<button id="run-lab" type="submit">Compare training plans</button></form><p id="lab-status" role="status" aria-live="polite">Choose a disruption and compare.</p></section>
+<section class="card" id="lab-results" hidden aria-labelledby="results-title"><div class="eyebrow">Baseline vs experiment</div><h2 id="results-title">Planning outcome</h2><p id="scenario-name"></p><div id="lab-metrics" class="lab-metrics"></div><h2>Request-by-request explanation</h2><p>Baseline and experiment use the same demand. Proposed means eligible for training review, not delivered.</p><div id="lab-requests"></div><h2>Supply pressure after planning</h2><div class="table-scroll" tabindex="0" role="region" aria-label="Supply pressure table"><table class="lab-stock"><caption>Experiment quantities by supply type</caption><thead><tr><th scope="col">Supply</th><th scope="col">Available</th><th scope="col">Held</th><th scope="col">Remaining</th></tr></thead><tbody id="lab-stock"></tbody></table></div><details><summary>Model assumptions and limitations</summary><ul class="lab-assumptions" id="lab-assumptions"></ul></details></section>
+</div></main><footer>ReliefSwarm / Explainable training simulations · For real emergencies in India call 112.</footer></body></html>

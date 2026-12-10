@@ -23,6 +23,14 @@ class ApiTest(unittest.TestCase):
                     self.assertIn(b'/portal.js',response.read())
                 with client.open(base+'/portal.js') as response:
                     self.assertIn('javascript',response.headers['Content-Type'])
+                with client.open(base+'/lab') as response:
+                    self.assertIn(b'Resilience Lab',response.read())
+                with client.open(base+'/lab.js') as response:
+                    self.assertIn('javascript',response.headers['Content-Type'])
+                experiment=dict(scenario='compound',zone='Whitefield',supply='Medical kits',priority='Critical',quantity=60)
+                comparison=call('/api/lab/preview',experiment)
+                self.assertLess(comparison['experiment']['critical_planned'],comparison['baseline']['critical_planned'])
+                call('/api/lab/preview',dict(experiment,quantity=1001),400)
                 call('/api/state',expected=401); call('/api/login',{'password':'bad'},401)
                 request=dict(zone='Whitefield',supply='Medical kits',qty=12,priority='Critical',note='Training')
                 call('/api/request',dict(request,qty=-1),400)

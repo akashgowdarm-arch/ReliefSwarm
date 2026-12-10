@@ -6,6 +6,7 @@ import server as core
 import upgrade
 import firebase_bridge
 import integrations as live
+import scenario_lab
 
 AGENTS=(
  ("weather","Weather intelligence","Summarize model weather readings, timestamps and missing official hazard checks."),
@@ -106,6 +107,20 @@ def finish(c,owner,rid,lease,result=None,error=None):
 class Handler(firebase_bridge.Handler):
     def handle_request(self,method):
         p=urlsplit(self.path).path
+        if p in ("/lab","/lab.js","/api/lab/preview"):
+            try:
+                if p in ("/lab","/lab.js") and method == "GET":
+                    filename = "lab.html" if p == "/lab" else "lab.js"
+                    return self.response(200, (core.BASE/"static"/filename).read_bytes(),
+                                         "text/html; charset=utf-8" if p == "/lab" else "text/javascript; charset=utf-8")
+                core.require(p == "/api/lab/preview" and method == "POST", "Method not allowed.", 405)
+                return self.response(200, scenario_lab.preview(self.post_data()))
+            except core.Problem as exc:
+                return self.response(exc.status, {"error":exc.msg})
+            except (ValueError, TypeError):
+                return self.response(400, {"error":"Choose a supported scenario and valid request quantity (1–1000)."})
+            except Exception:
+                return self.response(503, {"error":"Training experiment unavailable."})
         if method=="GET" and p in ("/swarm","/swarm.js"):
             f="swarm.html" if p=="/swarm" else "swarm.js"
             self.response(200,(core.BASE/"static"/f).read_bytes(),"text/html; charset=utf-8" if p=="/swarm" else "text/javascript; charset=utf-8");return
