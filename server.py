@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlsplit
+from planner import choose_vehicle, pending_in_priority_order
 BASE=Path(__file__).resolve().parent
 ZONES=['Hebbal','Whitefield','Silk Board','JP Nagar']
 PRIORITIES=['Critical','High','Normal']
@@ -33,6 +34,8 @@ def init():
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
 def log(s,agent,msg,type='',actor='system'):
     s['log'].insert(0,dict(agent=agent,msg=msg,time=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5,minutes=30))).strftime('%H:%M'),at=now(),type=type,actor=actor))
+    # Bound the pilot snapshot; retain the newest 500 operational events.
+    del s['log'][500:]
 def read(c):
     r=c.execute('SELECT body,version FROM workspace WHERE id=1').fetchone(); return json.loads(r['body']),r['version']
 def public_state(s,v):
@@ -54,16 +57,17 @@ def stock(s,o): return next(x for x in s['stock'] if x['name']==o['supply'])
 def vehicle(s,o): return next((v for v in s['vehicles'] if v['id']==o['vehicle']),None)
 def plan(s,o):
     require(o['status']=='Pending','Only pending requests can be planned.',409)
-    a=stock(s,o); vs=sorted([v for v in s['vehicles'] if v['status']=='Available' and v['cap']>=o['qty']],key=lambda v:v['cap'])
-    require(a['qty']>=o['qty'],'Insufficient available inventory.',409); require(bool(vs),'No available vehicle has sufficient demo capacity.',409)
-    v=vs[0]; o.update(status='Proposed',vehicle=v['id'],route=route(s,o));
-    for agent,msg in [('Weather intelligence','Simulated hazard flags reviewed'),('Supply discovery',f"{o['qty']} units available at {a['hub']}"),('Route intelligence',o['route']+' proposed'),('Fleet coordinator',v['name']+' proposed'),('Safety supervisor','Awaiting human release; stock and vehicle not yet reserved')]: log(s,agent,f"{o['id']}: {msg}.")
+    a=stock(s,o)
+    v, reason = choose_vehicle(s, o)
+    require(v is not None, reason, 409)
+    o.update(status='Proposed',vehicle=v['id'],route=route(s,o))
+    for agent,msg in [('Weather intelligence','Simulated hazard flags reviewed'),('Supply discovery',f"{o['qty']} units provisionally available at {a['hub']}"),('Route intelligence',o['route']+' proposed'),('Fleet coordinator',v['name']+' proposed'),('Safety supervisor','Awaiting human release; proposal capacity held in planning, not physically allocated')]: log(s,agent,f"{o['id']}: {msg}.")
 def mutate(s,d):
     action=d.get('action'); msg='Changes saved.'
     if action=='create': create(s,d,'Operator'); return 'Request created.'
     if action=='auto':
         count=0
-        for o in sorted([x for x in s['orders'] if x['status']=='Pending'],key=lambda x:PRIORITIES.index(x['priority'])):
+        for o in pending_in_priority_order(s['orders']):
             try: plan(s,o); count+=1
             except Problem as e: log(s,'Relief orchestrator',f"{o['id']}: {e.msg}",'warning')
         return f'{count} plans proposed. Review each before release.'
@@ -101,7 +105,7 @@ def mutate(s,d):
 class Handler(BaseHTTPRequestHandler):
     def response(self,status,body,ctype='application/json; charset=utf-8',cookie=None,extra=None):
         if not isinstance(body,bytes): body=json.dumps(body).encode() if not isinstance(body,str) else body.encode()
-        self.send_response(status); self.send_header('Content-Type',ctype); self.send_header('Content-Length',str(len(body))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('X-Frame-Options','DENY'); self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.send_response(status); self.send_header('Content-Type',ctype); self.send_header('Content-Length',str(len(body))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('X-Frame-Options','DENY'); self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if cookie: self.send_header('Set-Cookie',cookie)
         if extra:
             for k,v in extra.items(): self.send_header(k,v)
@@ -115,8 +119,8 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self,method):
         p=urlsplit(self.path).path
         try:
-            if method=='GET' and p in ['/', '/operator','/app.js']:
-                f={'/':'portal.html','/operator':'operator.html','/app.js':'app.js'}[p]; self.response(200,(BASE/'static'/f).read_bytes(),'text/javascript; charset=utf-8' if f.endswith('.js') else 'text/html; charset=utf-8'); return
+            if method=='GET' and p in ['/', '/operator','/app.js','/portal.js']:
+                f={'/':'portal.html','/operator':'operator.html','/app.js':'app.js','/portal.js':'portal.js'}[p]; self.response(200,(BASE/'static'/f).read_bytes(),'text/javascript; charset=utf-8' if f.endswith('.js') else 'text/html; charset=utf-8'); return
             if method=='GET' and p=='/api/health': self.response(200,{'status':'ok','mode':'training'}); return
             if method=='POST':
                 require(self.headers.get('X-ReliefSwarm')=='1' and self.headers.get('Content-Type','').split(';')[0]=='application/json','Use same-origin JSON requests.',403)
@@ -144,6 +148,6 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem('Not found.',404)
         except Problem as e: self.response(e.status,{'error':e.msg})
         except (ValueError,TypeError,KeyError) as e: self.response(400,{'error':'Invalid request data.'})
-        except Exception as e: print('Server error:',repr(e),flush=True); self.response(500,{'error':'Server could not complete the operation. No success was recorded.'})
+        except Exception as e: print('Server error:',type(e).__name__,flush=True); self.response(500,{'error':'Server could not complete the operation. No success was recorded.'})
 if __name__=='__main__':
     parser=argparse.ArgumentParser(); parser.add_argument('--port',type=int,default=8000); args=parser.parse_args(); init(); print(f'ReliefSwarm: http://127.0.0.1:{args.port}\nOperator password: {PASSWORD}\nLOCAL TRAINING MODE — not for real emergency response.',flush=True); ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()

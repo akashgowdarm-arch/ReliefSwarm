@@ -61,6 +61,45 @@ class Handler(core.Handler):
         origin=self.headers.get('Origin'); expected=ORIGIN if PROD else 'http://'+self.headers.get('Host','')
         core.require(not origin or origin==expected,'Origin mismatch.',403)
         n=int(self.headers.get('Content-Length','0')); core.require(0<n<=16000,'Invalid request size.',413); d=json.loads(self.rfile.read(n)); core.require(isinstance(d,dict),'JSON object required.'); return d
+    def live_provider_request(self, path, method, data):
+        """Authorize and capture a snapshot before network I/O.
+
+        Firestore's SQL bridge serializes DB access. Never hold its global lock
+        while waiting for weather, route, or model services.
+        """
+        expected = 'GET' if path in ('/api/live/weather','/api/live/config') else 'POST'
+        core.require(method == expected, 'Method not allowed.', 405)
+        context = None
+        with core.connect() as c:
+            self.session(c)
+            if path == '/api/live/ai':
+                rate(c, 'ai', 5, 3600)
+                state, version = core.read(c)
+                context = {
+                    'inventory': state['stock'],
+                    'fleet': [{k: x[k] for k in ('id','cap','status')} for x in state['vehicles']],
+                    'demand': [{k: o[k] for k in ('zone','supply','qty','priority','status')} for o in state['orders'][:50]],
+                    'data_mode': 'training inventory and demand; route safety unknown',
+                }
+            elif path == '/api/live/route':
+                core.require(data.get('hub') in live.HUBS and data.get('zone') in live.ZONES,
+                             'Choose a valid hub and zone.')
+                rate(c, 'route', 20, 3600)
+        if path == '/api/live/weather':
+            return self.response(200, live.weather())
+        if path == '/api/live/config':
+            return self.response(200, {'ai_configured': live.ai_configured(),
+                                       'routing_configured': live.routing_configured()})
+        if path == '/api/live/ai':
+            context['weather'] = live.weather()
+            return self.response(200, dict(live.ai_review(context), workspace_version=version))
+        try:
+            result = live.route_candidate(data['hub'], data['zone'])
+        except RuntimeError as exc:
+            # Adapter exceptions contain user-safe, fixed messages only.
+            raise core.Problem(str(exc), 503) from None
+        return self.response(200, result)
+
     def handle_request(self,method):
         p=urlsplit(self.path).path
         try:
@@ -77,6 +116,8 @@ class Handler(core.Handler):
             if not (p.startswith('/api/partner/') or p.startswith('/api/live/') or p.startswith('/api/accounts')):
                 return super().handle_request(method)
             d=self.post_data() if method=='POST' else {}
+            if p in ('/api/live/weather','/api/live/config','/api/live/ai','/api/live/route'):
+                return self.live_provider_request(p, method, d)
             with core.connect() as c:
                 if p=='/api/partner/login' and method=='POST':
                     rate(c,'partner-login:'+self.client_address[0],15,300); u=d.get('username'); pw=d.get('password'); core.require(isinstance(u,str) and len(u)<=40 and isinstance(pw,str) and len(pw)<=128,'Invalid credentials.',401)
@@ -102,7 +143,9 @@ class Handler(core.Handler):
                         if p.endswith('/gps'):
                             vals=[d.get(k) for k in ('lat','lon','accuracy')];core.require(all(type(x) in (int,float) and math.isfinite(x) for x in vals),'Invalid coordinates.');lat,lon,acc=vals;core.require(-90<=lat<=90 and -180<=lon<=180 and 0<=acc<=100000,'Invalid location range.');c.execute('INSERT OR REPLACE INTO gps VALUES(?,?,?,?,?,?)',(a['vehicle'],mission['id'],lat,lon,acc,time.time()))
                         else:
-                            core.require(mission['status']=='En route','Mission is not ready for confirmation.',409);c.execute('INSERT OR IGNORE INTO delivery_reports VALUES(?,?,?)',(mission['id'],a['username'],core.now()));core.log(s,'Driver report',mission['id']+': Driver reported arrival; operator verification required.',actor=a['username']);c.execute('UPDATE workspace SET body=?,version=? WHERE id=1',(json.dumps(s),v+1))
+                            core.require(mission['status']=='En route','Mission is not ready for confirmation.',409);inserted=c.execute('INSERT OR IGNORE INTO delivery_reports VALUES(?,?,?)',(mission['id'],a['username'],core.now()));
+                            if inserted.rowcount:
+                                core.log(s,'Driver report',mission['id']+': Driver reported arrival; operator verification required.',actor=a['username']);c.execute('UPDATE workspace SET body=?,version=? WHERE id=1',(json.dumps(s),v+1))
                         c.commit();self.response(200,{'ok':True});return
                     raise core.Problem('Not found.',404)
                 self.session(c) # only operator cookie, never partner cookie
@@ -115,14 +158,8 @@ class Handler(core.Handler):
                     u=d.get('username');pw=d.get('password');core.require(isinstance(u,str) and isinstance(pw,str) and 12<=len(pw)<=128,'Use a 12–128 character password.');c.execute('BEGIN IMMEDIATE');a=c.execute('SELECT * FROM accounts WHERE username=?',(u,)).fetchone();core.require(a,'Account not found.',404);salt=secrets.token_hex(16);c.execute('UPDATE accounts SET salt=?,digest=?,enabled=1 WHERE username=?',(salt,digest(pw,salt),u));c.execute('DELETE FROM partner_sessions WHERE username=?',(u,));c.execute('DELETE FROM gps WHERE vehicle=?',(a['vehicle'],));c.commit();self.response(200,{'ok':True});return
                 if p=='/api/live/gps' and method=='GET':
                     s,_=core.read(c);c.execute('DELETE FROM gps WHERE updated<?',(time.time()-86400,));c.commit();self.response(200,{'locations':gps_public(c,s),'reports':[dict(r) for r in c.execute('SELECT * FROM delivery_reports ORDER BY at DESC LIMIT 50')]});return
-                if p=='/api/live/weather' and method=='GET': self.response(200,live.weather());return
-                if p=='/api/live/config' and method=='GET':self.response(200,{'ai_configured':live.ai_configured(),'routing_configured':live.routing_configured()});return
-                if p=='/api/live/ai' and method=='POST':
-                    rate(c,'ai',5,3600);s,v=core.read(c);ctx={'weather':live.weather(),'inventory':s['stock'],'fleet':[{k:x[k] for k in ('id','cap','status')} for x in s['vehicles']],'demand':[{k:o[k] for k in ('zone','supply','qty','priority','status')} for o in s['orders'][:50]],'data_mode':'training inventory and demand; route safety unknown'};r=live.ai_review(ctx);self.response(200,dict(r,workspace_version=v));return
-                if p=='/api/live/route' and method=='POST':
-                    rate(c,'route',20,3600);core.require(d.get('hub') in live.HUBS and d.get('zone') in live.ZONES,'Choose a valid hub and zone.');self.response(200,live.route_candidate(d['hub'],d['zone']));return
                 raise core.Problem('Not found.',404)
         except core.Problem as e: self.response(e.status,{'error':e.msg})
-        except RuntimeError as e: self.response(503,{'error':str(e)})
+        except RuntimeError: self.response(503,{'error':'Service unavailable. Retry shortly.'})
         except (ValueError,TypeError,KeyError): self.response(400,{'error':'Invalid request data.'})
         except Exception: self.response(500,{'error':'Operation failed. Retry or contact the operator.'})

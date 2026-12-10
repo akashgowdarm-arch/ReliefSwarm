@@ -18,6 +18,11 @@ class ApiTest(unittest.TestCase):
                 except urllib.error.HTTPError as e: r=e
                 with r: self.assertEqual(r.code,expected); return json.loads(r.read())
             try:
+                with client.open(base+'/') as response:
+                    self.assertNotIn("script-src 'self' 'unsafe-inline'",response.headers['Content-Security-Policy'])
+                    self.assertIn(b'/portal.js',response.read())
+                with client.open(base+'/portal.js') as response:
+                    self.assertIn('javascript',response.headers['Content-Type'])
                 call('/api/state',expected=401); call('/api/login',{'password':'bad'},401)
                 request=dict(zone='Whitefield',supply='Medical kits',qty=12,priority='Critical',note='Training')
                 call('/api/request',dict(request,qty=-1),400)

@@ -1,0 +1,30 @@
+name: Main regression and security tests
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m compileall -q .
+      - run: python -m unittest discover -v
+      - run: |
+          for f in static/*.js; do
+            if [ "$f" = static/firebase-auth.js ]; then
+              node --input-type=module --check < "$f"
+            else
+              node --check "$f"
+            fi
+          done
