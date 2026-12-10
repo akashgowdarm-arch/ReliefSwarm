@@ -9,7 +9,8 @@ class RoutingTests(unittest.TestCase):
    self.assertEqual(r['options'][0]['distance_km'],17)
    self.assertEqual(r['options'][0]['duration_minutes'],30)
    self.assertEqual(r['source'],'openrouteservice')
-   self.assertEqual(f.call_args.args[2],{'Authorization':'mock'})
+   self.assertEqual(f.call_args.args[0],'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson')
+   self.assertEqual(f.call_args.args[2],{'Authorization':'mock','Accept':'application/geo+json'})
    self.assertNotIn('mock',f.call_args.args[0])
  def test_invalid_geometry(self):
   with self.assertRaises(ValueError):i._route_option(100,100,[[999,0],[1,2]])

@@ -131,10 +131,10 @@ def route_candidate(hub,zone):
     if a==b: raise RuntimeError('Hub and zone share the same pilot coordinate. Choose a different destination.')
     try:
         if key:
-            raw=fetch('https://api.openrouteservice.org/v2/directions/driving-car/geojson',
+            raw=fetch('https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson',
                 {'coordinates':[[a[1],a[0]],[b[1],b[0]]],'instructions':False,
                  'alternative_routes':{'target_count':2,'share_factor':0.6,'weight_factor':1.4}},
-                {'Authorization':key},timeout=18)
+                {'Authorization':key,'Accept':'application/geo+json'},timeout=18)
             if raw.get('type')!='FeatureCollection': raise ValueError('Invalid route response')
             options=[]
             for f in raw['features'][:3]:
@@ -152,5 +152,5 @@ def route_candidate(hub,zone):
         return {'status':'candidate','source':source,'options':options,'fetched_at':utc(),
                 'hub':hub,'zone':zone,'warning':'Road-network estimates for a car, not live traffic or verified disaster-safe routes. Human review required.'}
     except Exception as e:
-        _diagnostic('Routing',e)
+        print('Routing provider failed: '+type(e).__name__+(' HTTP '+str(e.code) if type(getattr(e,'code',None)) is int else ''),flush=True)
         raise RuntimeError('Routing provider unavailable or no route found. Check configuration and quota.') from None
