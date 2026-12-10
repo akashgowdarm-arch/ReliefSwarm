@@ -1,1 +1,136 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ReliefSwarm | Account</title><link rel="stylesheet" href="/workspace.css"><script type="module" src="/firebase-auth.js"></script></head><body><header><a class="brand" href="/">ReliefSwarm<span>.</span></a><nav><a href="/">Community</a><a href="/operator">Operator</a></nav></header><main><div class="eyebrow">Secure identity / Bengaluru training pilot</div><h1>Every minute matters.</h1><p>Access your personal relief workspace. Do not submit real emergency or sensitive information.</p><section class="card" id="signin"><h2>Welcome to ReliefSwarm</h2><form id="login"><label for="email">Email</label><input type="email" id="email" autocomplete="email" required><label for="pw">Password</label><input type="password" id="pw" autocomplete="current-password" required minlength="6"><button type="submit">Sign in</button></form><button id="google" type="button" class="secondary">Continue with Google</button><button id="register" type="button" class="secondary">Create account</button><button id="reset" type="button" class="secondary">Reset password</button></section><section class="card" id="verify" hidden><h2>Verify your email</h2><p>Open the verification email, then confirm below.</p><button id="resend">Resend email</button><button id="checked">I've verified my email</button></section><section id="account" hidden><article class="card"><h2 id="who"></h2><p id="role"></p><button id="logout" class="secondary">Sign out</button><button id="openPartner" hidden>Open partner workspace</button><p>Operator access remains separate. Drivers and NGOs must be approved by an operator.</p></article><article class="card" id="linkBox"><h2>Link an approved partner account</h2><form id="link"><label for="username">Existing partner username</label><input id="username" required maxlength="40"><label for="partnerpw">Existing partner password</label><input id="partnerpw" type="password" required maxlength="128"><button>Link account</button></form></article><div class="grid"><article class="card"><h2>Request supplies</h2><form id="request"><label for="zone">Pilot zone</label><select id="zone"><option>Hebbal</option><option>Whitefield</option><option>Silk Board</option><option>JP Nagar</option></select><label for="supply">Supply</label><select id="supply"><option>Drinking water</option><option>Food kits</option><option>Medical kits</option><option>Blankets</option><option>Hygiene kits</option></select><label for="qty">Quantity</label><input id="qty" type="number" min="1" max="100000" required><label for="priority">Priority</label><select id="priority"><option>Normal</option><option>High</option><option>Critical</option></select><button>Submit training request</button></form></article><article class="card"><h2>My requests</h2><button id="refresh" class="secondary">Refresh</button><div id="requests"></div></article></div></section><div id="status" class="status" role="status" aria-live="polite">Loading sign-in…</div><noscript>JavaScript is required for Firebase sign-in.</noscript></main><footer>Training pilot · For real emergencies in India call 112.</footer></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f8f7">
+<title>Sign in | ReliefSwarm</title>
+<link rel="stylesheet" href="/workspace.css">
+<style>
+:root{color-scheme:light;--bg:#f6f8f7;--panel:#fff;--line:#dce4e0;--text:#172b27;--muted:#596d66;--mint:#08765c}
+body{font:14px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100svh}
+.auth-header{max-width:1440px;padding:20px 42px;border:0;flex-wrap:nowrap}
+.brand{display:inline-flex;align-items:center;gap:9px;font-size:20px;letter-spacing:-.8px;color:#173c33}
+.brand-mark{display:grid;place-items:center;width:31px;height:31px;background:#11694f;border-radius:9px;color:white}
+.brand-mark svg{width:17px;height:17px}
+.brand .wordmark{color:#173c33}.brand .dot{color:#16866b}
+.home-link{font-size:13px;font-weight:650;color:#50665e;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.home-link svg,.tiny-icon{width:15px;height:15px;flex:none}
+a:hover{text-decoration:underline}
+.auth-shell{max-width:1190px;margin:12px auto 0;padding:0 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);border-radius:24px;gap:0;align-items:stretch}
+.story{background:#0e352d;color:#effbf5;border-radius:22px 0 0 22px;position:relative;overflow:hidden;padding:39px 39px 30px;display:flex;flex-direction:column;min-height:590px;isolation:isolate}
+.story:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 95% 0%,#20594a 0%,transparent 62%)}
+.story .eyebrow{letter-spacing:1.6px;color:#9ce3c5;font-size:10px;display:flex;align-items:center;gap:8px}
+.live-dot{width:7px;height:7px;background:#8fe3b6;border-radius:50%;box-shadow:0 0 0 4px #8fe3b622}
+.story h1{font-size:clamp(32px,3.4vw,49px);font-weight:650;letter-spacing:-2px;line-height:1.12;max-width:410px;margin:32px 0 14px}
+.story p{color:#b5cfc3;max-width:350px;line-height:1.7;font-size:14px;margin:0 0 20px}
+.network{margin:auto 0 23px;border:1px solid #ffffff20;background:#ffffff06;border-radius:14px;overflow:hidden}
+.network-top{display:flex;justify-content:space-between;align-items:center;padding:12px 15px;color:#d5e7de;font-size:11px;font-weight:650}
+.network-top small{font-size:10px;color:#a8cbb9;font-weight:400}
+.network svg{width:100%;height:auto;display:block;max-height:165px}
+.network-foot{display:flex;justify-content:space-between;gap:8px;padding:10px 15px;border-top:1px solid #ffffff15;color:#b7d3c6;font-size:10px}
+.story-bottom{border-top:1px solid #ffffff1c;padding-top:18px;display:flex;align-items:center;gap:9px;color:#c2d8cd;font-size:12px}
+.story-bottom svg{color:#8fe3b6;width:17px;height:17px}
+.auth-content{background:white;border:1px solid #e0e7e3;border-left:0;border-radius:0 22px 22px 0;display:flex;flex-direction:column;justify-content:center;padding:40px clamp(25px,4vw,65px);min-width:0}
+.form-wrap{width:100%;max-width:430px;margin:auto}
+.auth-content .eyebrow{color:#187658;font-size:10px;letter-spacing:1.5px}
+.auth-content h2{font-size:29px;font-weight:670;letter-spacing:-1.1px;margin:7px 0 6px;line-height:1.25;overflow-wrap:anywhere}
+.auth-content p{font-size:13px;color:#62756d;margin:0 0 21px}
+.auth-content .card{padding:0;background:none;border:0;border-radius:0}
+.auth-content button{margin:0;border-radius:8px;min-height:43px;font-size:13px;font-weight:650;transition:background .16s,border-color .16s;line-height:1.3}
+.auth-content button:disabled{opacity:.55}
+.auth-content .primary{width:100%;background:#146b51;color:#fff;border:1px solid #146b51}
+.auth-content .primary:hover{background:#0d573f}
+.auth-content .google-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#fff;color:#263a33;border:1px solid #ccd9d3;margin:19px 0 0}
+.google-btn svg{width:17px;height:17px;flex:none}
+.auth-content .google-btn:hover,.auth-content button.secondary:hover{background:#f1f6f3;border-color:#9eb7ab}
+.auth-content .secondary{background:white;color:#1b5542;border:1px solid #cddbd4;padding:10px 13px}
+.sep{display:flex;align-items:center;gap:13px;color:#75877e;font-size:11px;margin:21px 0}
+.sep:before,.sep:after{content:"";height:1px;background:#e1e8e3;flex:1}
+.auth-content label{font-weight:650;color:#30493f;font-size:12px;margin:14px 0 6px}
+.auth-content input,.auth-content select{background:#fff;color:#203a30;border:1px solid #ccd8d1;border-radius:8px;min-height:44px;font-size:14px;padding:11px 13px}
+.auth-content input::placeholder{color:#84968c}
+.auth-content input:focus,.auth-content select:focus{outline:none;border-color:#32886c;box-shadow:0 0 0 3px #17865d15}
+.auth-content a:focus-visible,.auth-content button:focus-visible{outline:2px solid #14815d;outline-offset:3px}
+.password-wrap{position:relative}.password-wrap input{padding-right:48px}
+.auth-content .eye{position:absolute;right:4px;top:3px;min-height:38px;width:39px;padding:0;display:grid;place-items:center;background:transparent;color:#61766a}
+.eye svg{width:17px;height:17px}
+.label-row{display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:10px}
+.label-row label{margin:0 0 6px}
+.auth-content .text-button{padding:0;background:none;color:#166e52;min-height:0;font-size:12px;font-weight:650}
+.auth-content .text-button:hover{text-decoration:underline}
+#reset{margin-bottom:6px}
+.submit-row{margin:20px 0 0}
+.switch-line{text-align:center;margin:20px 0 0!important;color:#596e63!important}
+.status{color:#476557;font-size:12px;line-height:1.5;padding:10px 12px;background:#f1f6f3;border:1px solid #e3ece6;border-radius:8px;margin:16px 0 0}
+.status:empty{display:none}.status[data-error="true"]{background:#fff2ef;border-color:#f4d6cd;color:#9a3726}
+.auth-content #verify p{margin-bottom:15px}.actions{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}
+.auth-content #account h2{font-size:23px}.auth-content #account h3{font-size:15px;margin:0 0 9px}
+.account-block{border:1px solid #e0e8e3;border-radius:12px;padding:16px;margin-top:15px}
+#role{text-transform:capitalize;font-size:12px;font-weight:650;color:#1b7556}
+#requests p{font-size:12px;padding:9px 0;margin:0;border-bottom:1px solid #e8ede9;overflow-wrap:anywhere}
+.auth-footer{max-width:1190px;padding:18px 26px 23px;display:flex;justify-content:space-between;align-items:center;gap:15px;font-size:11px;color:#697c71}
+.auth-footer a{color:#536b5e}
+@media(max-width:800px){.auth-header{padding:18px 22px}.auth-shell{max-width:560px;display:flex;flex-direction:column;padding:0 18px;margin:2px auto}.story{min-height:auto;border-radius:17px 17px 0 0;padding:23px 25px}.story h1{font-size:28px;letter-spacing:-1px;margin:13px 0 7px}.story p{font-size:12px;margin:0}.network,.story-bottom{display:none}.auth-content{border-left:1px solid #e0e7e3;border-top:0;border-radius:0 0 17px 17px;padding:28px 25px 30px}.auth-content h2{font-size:26px}.auth-footer{max-width:560px;flex-wrap:wrap;padding:16px 21px}}
+@media(max-width:360px){.auth-header{padding:14px}.brand{font-size:17px}.home-link{font-size:11px}.auth-shell{padding:0 10px}.auth-content{padding:25px 18px}.story{padding:19px}.auth-content .text-button{font-size:11px}}
+</style>
+<script type="module" src="/firebase-auth.js"></script>
+</head>
+<body>
+<header class="auth-header">
+<a class="brand" href="/" aria-label="ReliefSwarm home"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M6 6l12 12M18 6 6 18"/><circle cx="12" cy="12" r="3" fill="#11694f"/></svg></span><span class="wordmark">ReliefSwarm<span class="dot">.</span></span></a>
+<a class="home-link" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg> Back to home</a>
+</header>
+<main class="auth-shell">
+<aside class="story">
+<div class="eyebrow"><span class="live-dot"></span> Bengaluru · Training pilot</div>
+<h1>Better coordinated.<br>Better prepared.</h1>
+<p>One place for communities, relief partners and response teams to work together when every minute matters.</p>
+<div class="network" aria-hidden="true">
+<div class="network-top"><span>Relief network</span><small>Illustrative network</small></div>
+<svg viewBox="0 0 380 165" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs><pattern id="mesh" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" stroke="#7fc6a3" stroke-opacity=".09"/></pattern></defs>
+<rect width="380" height="165" fill="url(#mesh)"/>
+<g stroke="#7eaf97" stroke-opacity=".65" stroke-width="1.2" stroke-dasharray="4 5"><path d="M72 42 190 82 305 40M190 82 80 130M190 82 306 128"/></g>
+<g fill="#1b493d" stroke="#74b69a"><circle cx="72" cy="42" r="13"/><circle cx="305" cy="40" r="13"/><circle cx="80" cy="130" r="13"/><circle cx="306" cy="128" r="13"/></g>
+<g fill="#a8e6c5"><circle cx="72" cy="42" r="3"/><circle cx="305" cy="40" r="3"/><circle cx="80" cy="130" r="3"/><circle cx="306" cy="128" r="3"/></g>
+<circle cx="190" cy="82" r="29" stroke="#93d7b5" stroke-opacity=".22"/><circle cx="190" cy="82" r="21" fill="#91ddae"/><path d="M182 82h16m-8-8v16" stroke="#14533e" stroke-width="2" stroke-linecap="round"/>
+<g font-family="system-ui,sans-serif" font-size="9.5" fill="#c4dcd0" text-anchor="middle"><text x="72" y="23">Community</text><text x="305" y="21">Weather</text><text x="80" y="153">Supply hubs</text><text x="306" y="151">Drivers</text></g>
+</svg>
+<div class="network-foot"><span>Community → coordination → delivery</span><span>Demo</span></div>
+</div>
+<div class="story-bottom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m8.5 12 2 2 5-5"/></svg> Role-based access for verified partners</div>
+</aside>
+<section class="auth-content" aria-label="Account access">
+<div class="form-wrap">
+<section id="signin" class="card">
+<div class="eyebrow" id="formEyebrow">Your account</div>
+<h2 id="formTitle">Welcome back</h2>
+<p id="formIntro">Sign in to access your ReliefSwarm workspace.</p>
+<button id="google" type="button" class="google-btn"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.5a12 12 0 0 1 0-7V15.2H5.8a20 20 0 0 0 0 17.6l6.8-5.3z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3l5.8-5.7A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.8 15.2l6.8 5.3c1.6-4.8 6.1-8.4 11.4-8.4z"/></svg>Continue with Google</button>
+<div class="sep">or continue with email</div>
+<form id="login">
+<label for="email">Email address</label>
+<input type="email" id="email" autocomplete="email" placeholder="name@example.com" required>
+<div class="label-row"><label for="pw">Password</label><button id="reset" type="button" class="text-button">Forgot password?</button></div>
+<div class="password-wrap"><input type="password" id="pw" autocomplete="current-password" placeholder="Enter your password" required minlength="6"><button id="togglePw" type="button" class="eye" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<div class="submit-row"><button id="submitLogin" class="primary" type="submit">Sign in</button></div>
+</form>
+<p class="switch-line"><span id="switchPrompt">New to ReliefSwarm?</span> <button id="register" type="button" class="text-button">Create an account</button></p>
+</section>
+<section class="card" id="verify" hidden><div class="eyebrow">One more step</div><h2>Verify your email</h2><p>Open the verification email we sent, then confirm below.</p><div class="actions"><button id="resend" class="secondary">Resend email</button><button id="verifyLogout" class="secondary">Use a different account</button></div><button id="checked" class="primary">I've verified my email</button></section>
+<section id="account" hidden>
+<div class="eyebrow">Your workspace</div><h2 id="who"></h2><p id="role"></p>
+<div class="actions"><button id="logout" class="secondary">Sign out</button><button id="openPartner" class="secondary" hidden>Open partner workspace</button></div>
+<p>Operator access remains separate. Drivers and NGOs must be approved by an operator.</p>
+<article class="account-block" id="linkBox"><h3>Link an approved partner account</h3><form id="link"><label for="username">Existing partner username</label><input id="username" required maxlength="40" autocomplete="username"><label for="partnerpw">Existing partner password</label><input id="partnerpw" type="password" required maxlength="128" autocomplete="current-password"><div class="submit-row"><button class="primary">Link account</button></div></form></article>
+<article class="account-block"><h3>Request supplies</h3><form id="request"><label for="zone">Pilot zone</label><select id="zone"><option>Hebbal</option><option>Whitefield</option><option>Silk Board</option><option>JP Nagar</option></select><label for="supply">Supply</label><select id="supply"><option>Drinking water</option><option>Food kits</option><option>Medical kits</option><option>Blankets</option><option>Hygiene kits</option></select><label for="qty">Quantity</label><input id="qty" type="number" min="1" max="100000" required><label for="priority">Priority</label><select id="priority"><option>Normal</option><option>High</option><option>Critical</option></select><div class="submit-row"><button class="primary">Submit training request</button></div></form></article>
+<article class="account-block"><h3>My requests</h3><button id="refresh" class="secondary">Refresh</button><div id="requests"></div></article>
+</section>
+<div id="status" class="status" role="status" aria-live="polite">Loading secure sign-in…</div>
+<noscript>JavaScript is required for Firebase sign-in.</noscript>
+</div>
+</section>
+</main>
+<footer class="auth-footer"><span>ReliefSwarm · Training platform, not an emergency service. Call 112 for emergencies in India.</span><a href="/operator">Operator access</a></footer>
+</body></html>
