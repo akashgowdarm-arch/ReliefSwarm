@@ -15,6 +15,9 @@ class Problem(Exception):
     def __init__(self,msg,status=400): self.msg=msg; self.status=status
 
 def connect():
+    if os.environ.get('RELIEFSWARM_STORE','sqlite')=='firestore':
+        from cloud_store import connect
+        return connect(DB)
     c=sqlite3.connect(DB,timeout=10); c.row_factory=sqlite3.Row; return c
 
 def init():
